@@ -1,0 +1,194 @@
+#include "raylib.h"
+#include "raymath.h"
+#include <cmath>
+#include <vector>
+
+#include "playerMovement.h"
+#include "world.h"
+#include "enemy.h"
+#include "projectile.h"
+#include "weapon.h"
+
+#define BASE_FOV      80.0f
+#define RUN_FOV       90.0f
+#define FOV_SPEED     5.0f
+
+extern "C" void glClear(unsigned int mask);
+constexpr unsigned int GL_DEPTH_BUFFER_BIT_RAW = 0x00000100;
+
+int main()
+{
+    SetConfigFlags(FLAG_MSAA_4X_HINT);
+    InitWindow(800, 600, "3D Deneme");
+    SetTargetFPS(144);
+
+    InitAudioDevice();
+
+    PlayerSounds playerSounds;
+
+    playerSounds.jumps = {
+        LoadSound("./sounds/pl_jump1.wav"),
+        LoadSound("./sounds/pl_jump1.wav")
+    };
+
+    playerSounds.walks = {
+        LoadSound("./sounds/pl_step1.wav"),
+        LoadSound("./sounds/pl_step2.wav"),
+        LoadSound("./sounds/pl_step3.wav"),
+        LoadSound("./sounds/pl_step4.wav"),
+    };
+
+    playerSounds.lands = {
+        LoadSound("./sounds/pl_jumpland2.wav"),
+        LoadSound("./sounds/pl_metal3.wav"),
+        LoadSound("./sounds/pl_metal4.wav")
+    };
+
+
+    for (const Sound& s : playerSounds.jumps) SetSoundVolume(s, 0.8f);
+    for (const Sound& s : playerSounds.walks) SetSoundVolume(s, 0.5f);
+    for (const Sound& s : playerSounds.lands) SetSoundVolume(s, 0.5f);
+
+    std::vector<Weapon> weapons;
+    loadWeapons(weapons);
+    std::vector<Projectile> projs;
+
+    Camera3D viewCam = { 0 };
+    viewCam.position   = { 0.0f, 0.0f, 0.0f };
+    viewCam.target     = { 0.0f, 0.0f, -1.0f };
+    viewCam.up         = { 0.0f, 1.0f, 0.0f };
+    viewCam.fovy       = 60.0f;
+    viewCam.projection = CAMERA_PERSPECTIVE;
+
+
+    DisableCursor();
+
+    Player player = {0};
+    Enemy enemy = {0};
+
+    initPlayer(player, { 0.0f, 10.0f, 5.0f });
+    initEnemy(enemy, (Vector3){ 10.0f, 0.0f, 5.0f }, 1.0f, 1.0f);
+
+    std::vector<Block> world = createWorld();
+    std::vector<Enemy> enemies = { enemy };
+    float enemySpawnRate = 1.0f;
+
+    // camera
+    Camera3D camera = {0};
+    camera.up = { 0.0f, 1.0f, 0.0f };
+    camera.position = { player.body.pos.x, player.body.pos.y + player.body.height * 0.9f, player.body.pos.z };
+    camera.fovy = BASE_FOV;
+    camera.projection = CAMERA_PERSPECTIVE;
+
+    float zoomFOV = 40.0f;
+    float targetFOV = BASE_FOV;
+
+
+    while(!WindowShouldClose())
+    {
+        float dt = GetFrameTime(); // delta time
+
+        enemySpawnRate -= dt;
+        if(enemySpawnRate <= 0.0f)
+        {
+            Enemy enemy = {0};
+            float rand = (float)GetRandomValue(-20, 20);
+            initEnemy(enemy, (Vector3){ 10.0f + rand, 0.0f, 5.0f + rand }, 1.0f, 1.0f);
+            enemies.push_back(enemy);
+            enemySpawnRate = 4.0f;
+        }
+
+        updatePlayerMovement(player, world, dt);
+        handlePlayerSounds(player, playerSounds, dt);
+        updateEnemy(enemies, world, player.body.pos, dt);
+        moveProjectile(projs, world, enemies, dt); 
+
+        // some painful bullshit
+        Vector3 lookDir = {
+            sinf(player.yaw) * cosf(player.pitch),
+            sinf(player.pitch),
+            -cosf(player.yaw) * cosf(player.pitch)
+        };
+
+        camera.position = { player.body.pos.x, player.body.pos.y + player.body.height, player.body.pos.z };
+        camera.target = Vector3Add(camera.position, lookDir);
+        camera.up = Vector3RotateByAxisAngle( { 0.0f, 1.0f, 0.0f }, lookDir, player.currentTilt);
+
+        checkGunAction(weapons[0], projs, player, lookDir);
+        
+        
+        BeginDrawing();
+
+            ClearBackground(WHITE);
+
+            BeginMode3D(camera);
+
+                DrawGrid(100, 1.0f);
+                drawWorld(world);
+                DrawSphere((Vector3){ 100.0f, 500.0f, -1000.0f }, 200.0f, ORANGE);
+                drawEnemy(enemies);
+                drawProjectiles(projs);
+            
+            EndMode3D();
+
+            glClear(GL_DEPTH_BUFFER_BIT_RAW);
+
+            BeginMode3D(viewCam);
+
+                Vector3 gunPos = { 0.35f, -0.30f, -0.80f }; // +X sağ, +Y yukarı, -Z ileri
+                float scale    = 0.3f;
+                float rotY     = 180.0f;
+
+                DrawModelEx(weapons[0].model, gunPos, { 0.0f, 1.0f, 0.0f }, rotY, { scale, scale, scale }, WHITE);
+
+            EndMode3D();
+
+            // draw current speed
+            float horizSpeed = sqrtf(player.body.vel.x * player.body.vel.x + player.body.vel.z * player.body.vel.z);
+            DrawText(TextFormat("Speed: %.2f", horizSpeed), 20, 20, 24, BLACK);
+
+            // draw crosshair
+            int cx = GetScreenWidth() / 2;
+            int cy = GetScreenHeight() / 2;
+            DrawRectangle(cx - 5, cy - 1, 10, 2, BLACK);
+            DrawRectangle(cx - 1, cy - 5, 2, 10, BLACK);
+
+            DrawFPS(GetScreenWidth() - 100, 20);
+
+        EndDrawing();
+
+        // quit
+        if(IsKeyPressed(KEY_Q)) break;
+        // toggle fullscreen
+        if(IsKeyPressed(KEY_F)) ToggleBorderlessWindowed();
+        // go to initial pos
+        if(IsKeyPressed(KEY_R))
+        {
+            player.body.pos = (Vector3) {0.0f, 10.0f, 5.0f};
+            player.body.vel = Vector3Scale(player.body.vel, 0.0f);
+        }
+        // zoom
+        if(IsKeyDown(KEY_C))
+        {
+            camera.fovy = 40.0f;
+            float wheel = GetMouseWheelMove();
+            zoomFOV -= wheel * 5.0f;
+            camera.fovy = Clamp(zoomFOV, 20.0f, 100.0f);
+        }
+        else
+        {
+            camera.fovy = 80.0f;
+            zoomFOV = 40.0f;
+        }
+
+    }
+
+    for(const Sound& sound : playerSounds.jumps)     UnloadSound(sound);
+    for(const Sound& sound : playerSounds.walks)     UnloadSound(sound);
+    for(const Sound& sound : playerSounds.lands)     UnloadSound(sound);
+    unloadWeapons(weapons);
+
+    CloseAudioDevice();
+    CloseWindow();
+    return 0;
+}
