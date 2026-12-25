@@ -146,6 +146,36 @@ void updatePlayerMovement(Player& player, const std::vector<Block>& world, float
     moveAndCollide(player.body, world, dt);
 }
 
+void moveNoClip(Player& player, float dt)
+{
+    Vector2 mouse = GetMouseDelta();
+    player.yaw += mouse.x * SENSIVITY;
+    player.pitch -= mouse.y * SENSIVITY;
+
+    player.pitch = Clamp(player.pitch, -1.5f, 1.5f); // limiting camera going upwards (approximately at 87 degrees)
+
+
+    // move vectors
+    Vector3 forward = {
+        sinf(player.yaw) * cosf(player.pitch),
+        sinf(player.pitch),
+        -cosf(player.yaw) * cosf(player.pitch)
+    };
+    Vector3 right   = { cosf(player.yaw), 0.0f,  sinf(player.yaw) };
+
+    Vector3 move = { 0.0f, 0.0f, 0.0f };
+    if(IsKeyDown(KEY_W)) move = Vector3Add(move, forward);
+    if(IsKeyDown(KEY_A)) move = Vector3Subtract(move, right);
+    if(IsKeyDown(KEY_D)) move = Vector3Add(move, right);
+    if(IsKeyDown(KEY_S)) move = Vector3Subtract(move, forward);
+
+    Vector3 wishDir = (Vector3Length(move) > 0.0f) ? Vector3Normalize(move) : (Vector3){ 0.0f, 0.0f, 0.0f };
+    player.body.pos += wishDir * dt * 25.0f;
+
+    if(IsKeyDown(KEY_LEFT_CONTROL)) player.body.pos.y -= dt * 30.0f;
+    if(IsKeyDown(KEY_SPACE)) player.body.pos.y += dt * 20.0f;
+}
+
 void handlePlayerSounds(Player& player, const PlayerSounds& sounds, float dt)
 {
     // walk sound

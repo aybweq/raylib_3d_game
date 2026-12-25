@@ -5,6 +5,8 @@
 #include "projectile.h"
 #include "playerMovement.h"
 
+#define SPEED_BULLET 40.0f
+
 static float getSoftPitch();
 
 void loadWeapons(std::vector<Weapon>& weapons)
@@ -37,7 +39,7 @@ void checkGunAction(Weapon& weapon, std::vector<Projectile>& projs, Player& play
 
         Projectile projectile;
         Vector3 spawnPos = (Vector3){ player.body.pos.x, player.body.pos.y + player.body.height, player.body.pos.z };
-        Vector3 velocity = Vector3Scale(lookDir, 40.0f);
+        Vector3 velocity = Vector3Scale(lookDir, SPEED_BULLET);
         initProjectile(projectile, spawnPos, velocity, 0.01f);
         projs.push_back(projectile);
     }

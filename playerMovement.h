@@ -27,3 +27,4 @@ struct PlayerSounds {
 void initPlayer(Player& player, Vector3 startPos);
 void updatePlayerMovement(Player& player, const std::vector<Block>& world, float dt);
 void handlePlayerSounds(Player& player, const PlayerSounds& sounds, float dt);
+void moveNoClip(Player& player, float dt);
