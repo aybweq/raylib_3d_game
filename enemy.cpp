@@ -9,6 +9,7 @@
 #define ACCEL_BASIC_ENEMY   5.0f
 #define FRICTION_ENEMY      6.0f
 #define SEPARATION_FORCE    5.0f
+#define AIR_HOVER_HEIGHT    2.0f
 
 static float getSoftPitch();
 
@@ -23,6 +24,7 @@ void initEnemy(Enemy& enemy, Vector3 pos, float width, float height)
 
 void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, Vector3 pursuePos, float dt, const EnemySounds& sounds)
 {
+
     for(int i = (int)enemies.size() - 1; i >= 0; --i)
     {
         Enemy& enemy = enemies[i];
@@ -38,10 +40,13 @@ void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, V
             continue;
         }
 
-        Vector3 wishDir = Vector3Subtract(pursuePos, enemy.body.pos);
-        if(enemy.type == Ground) wishDir.y = 0.0f;
+        Vector3 targetPos = pursuePos;
+        if (enemy.type == Air) targetPos.y += AIR_HOVER_HEIGHT;
 
-        if(Vector3Length(wishDir) > 1.5f) wishDir = Vector3Normalize(wishDir);
+        Vector3 wishDir = Vector3Subtract(targetPos, enemy.body.pos);
+        if (enemy.type == Ground) wishDir.y = 0.0f;
+
+        if (Vector3Length(wishDir) > 1.5f) wishDir = Vector3Normalize(wishDir);
         else wishDir = (Vector3){ 0.0f, 0.0f, 0.0f };
 
         applyFriction(enemy.body, dt, FRICTION_ENEMY, enemy.type == Air ? 1 : 0);

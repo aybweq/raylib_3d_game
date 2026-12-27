@@ -43,10 +43,23 @@ int main()
         LoadSound("./sounds/pl_metal3.wav"),
         LoadSound("./sounds/pl_metal4.wav")
     };
+    playerSounds.hookFires = {
+        LoadSound("./sounds/item-goldengrapplinghook-shoot-1.mp3"),
+        LoadSound("./sounds/item-goldengrapplinghook-shoot-2.mp3"),
+    };
+    playerSounds.hookHits = {
+        LoadSound("./sounds/item-goldengrapplinghook-hit-1.mp3"),
+        LoadSound("./sounds/item-goldengrapplinghook-hit-2.mp3")
+    };
+    playerSounds.punches = {
+        LoadSound("./sounds/punch.wav")
+    };
 
     for (const Sound& s : playerSounds.jumps) SetSoundVolume(s, 0.8f);
     for (const Sound& s : playerSounds.walks) SetSoundVolume(s, 0.5f);
     for (const Sound& s : playerSounds.lands) SetSoundVolume(s, 0.5f);
+    for (const Sound& s : playerSounds.hookFires) SetSoundVolume(s, 0.5f);
+    for (const Sound& s : playerSounds.hookHits) SetSoundVolume(s, 0.5f);
 
 
     Camera3D viewCam = { 0 };
@@ -106,7 +119,7 @@ int main()
     std::vector<Block> world = createWorld();
     std::vector<Enemy> enemies = { enemy };
     float enemySpawnRateGround = 1.0f;
-    float enemySpawnRateAir = 3.0f;
+    float enemySpawnRateAir = 1.0f;
     EnemySounds enemySounds;
 
     enemySounds.deaths = {
@@ -153,9 +166,9 @@ int main()
                 enemy.type = Air;
                 enemy.speed = 4.0f;
                 enemies.push_back(enemy);
-                enemySpawnRateAir = 4.0f;
+                enemySpawnRateAir = 3.0f;
             }
-            updatePlayerMovement(player, world, dt);
+            updatePlayerMovement(player, world, dt, enemies, playerSounds);
             handlePlayerSounds(player, playerSounds, dt);
             updateEnemy(enemies, world, player.body.pos, dt, enemySounds);
         }
@@ -170,6 +183,16 @@ int main()
         // camera tilt
         camera.position = { player.body.pos.x, player.body.pos.y + player.body.height, player.body.pos.z };
         camera.target = Vector3Add(camera.position, lookDir);
+        if (player.shakeTimer > 0.0f)
+        {
+            float mag = player.shakeTimer * 0.45f; // ~0.07 radyanla başlayıp 0'a sönümlenir
+            Vector3 shake = {
+                ((float)GetRandomValue(-100, 100) / 100.0f) * mag,
+                ((float)GetRandomValue(-100, 100) / 100.0f) * mag,
+                ((float)GetRandomValue(-100, 100) / 100.0f) * mag
+            };
+            camera.target = Vector3Add(camera.target, shake);
+        }
         camera.up = Vector3RotateByAxisAngle( { 0.0f, 1.0f, 0.0f }, lookDir, player.currentTilt);
 
 
@@ -199,6 +222,7 @@ int main()
                 DrawSphereEx(sunPos, 200.0f, 10, 100, ORANGE); // sun
                 drawEnemy(enemies);
                 drawProjectiles(projs);
+                drawHook(player, camera, lookDir);
 
                 if(levelEditorMode)
                 {
@@ -226,6 +250,7 @@ int main()
 
                 if(!levelEditorMode)
                 {
+                    drawPunch(player);
                     float r = weapons[0].recoil;
 
                     // recoil
@@ -288,7 +313,7 @@ int main()
         EndDrawing();
 
         // quit
-        if(IsKeyPressed(KEY_Q) && (!levelEditorMode || mode == DistanceMode)) break;
+        if(IsKeyPressed(KEY_GRAVE) && (!levelEditorMode || mode == DistanceMode)) break;
         // level editor
         if(IsKeyPressed(KEY_L))
         {
@@ -296,7 +321,7 @@ int main()
             levelEditorMode = !levelEditorMode;
         }
         // toggle fullscreen
-        if(IsKeyPressed(KEY_F)) ToggleBorderlessWindowed();
+        if(IsKeyPressed(KEY_FOUR)) ToggleBorderlessWindowed();
         // go to initial pos
         if(IsKeyPressed(KEY_R) && !levelEditorMode)
         {
@@ -329,6 +354,10 @@ int main()
     for(const Sound& sound : playerSounds.jumps)     UnloadSound(sound);
     for(const Sound& sound : playerSounds.walks)     UnloadSound(sound);
     for(const Sound& sound : playerSounds.lands)     UnloadSound(sound);
+    for(const Sound& sound : playerSounds.hookFires) UnloadSound(sound);
+    for(const Sound& sound : playerSounds.hookHits)  UnloadSound(sound);
+    for(const Sound& sound : playerSounds.punches)   UnloadSound(sound);
+
     for(const Sound& sound : enemySounds.deaths)     UnloadSound(sound);
     unloadWeapons(weapons);
     UnloadShader(gunShader);
