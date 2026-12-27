@@ -30,13 +30,14 @@ void accelerate(PhysicsBody& body, Vector3 wishDir, float wishSpeed, float accel
 
     body.vel.x += wishDir.x * accelSpeed;
     body.vel.z += wishDir.z * accelSpeed;
+    body.vel.y += wishDir.y * accelSpeed;
 
 }
 
-void applyFriction(PhysicsBody& body, float dt, float friction)
+void applyFriction(PhysicsBody& body, float dt, float friction, bool is3D)
 {
-    Vector3 horizVel = { body.vel.x, 0.0f, body.vel.z };
-    float speed = Vector3Length(horizVel);
+    Vector3 vel = is3D ? body.vel : (Vector3){ body.vel.x, 0.0f, body.vel.z };
+    float speed = Vector3Length(vel);
 
     if(speed > 0.0f)
     {
@@ -44,10 +45,10 @@ void applyFriction(PhysicsBody& body, float dt, float friction)
         float newSpeed = speed - drop;
         if (newSpeed < 0.0f) newSpeed = 0.0f;
 
-        horizVel = Vector3Scale(horizVel, newSpeed / speed);
+        vel = Vector3Scale(vel, newSpeed / speed);
 
-        body.vel.x = horizVel.x;
-        body.vel.z = horizVel.z;
+        body.vel.x = vel.x;
+        body.vel.z = vel.z;
     }
 }
 
@@ -77,7 +78,7 @@ static bool boxesOverlap(BoundingBox a, BoundingBox b)
            (a.min.z < b.max.z && a.max.z > b.min.z);
 }
 
-void moveAndCollide(PhysicsBody& body, const std::vector<Block>& world, float dt)
+void moveAndCollide(PhysicsBody& body, const std::vector<Block>& world, float dt, bool applyGravity)
 {
     body.wasGrounded = body.isGrounded;
     float halfW = body.width * 0.5f;
@@ -119,10 +120,14 @@ void moveAndCollide(PhysicsBody& body, const std::vector<Block>& world, float dt
     }
 
 
-    // gravity
-    body.vel.y -= GRAVITY * dt;
+    if (applyGravity)
+    {
+        body.vel.y -= GRAVITY * dt;
+    }
+
     body.pos.y += body.vel.y * dt;
     body.isGrounded = false;
+    
 
     box = getBodyBox(body);
 

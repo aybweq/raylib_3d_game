@@ -4,11 +4,13 @@
 
 #include <vector>
 
-#define SPEED_BASIC_ENEMY   4.0f
+#define SPEED_BASIC_ENEMY   8.0f
 #define HP_BASIC_ENEMY      50.0f
 #define ACCEL_BASIC_ENEMY   5.0f
 #define FRICTION_ENEMY      6.0f
 #define SEPARATION_FORCE    5.0f
+
+static float getSoftPitch();
 
 void initEnemy(Enemy& enemy, Vector3 pos, float width, float height)
 {
@@ -19,7 +21,7 @@ void initEnemy(Enemy& enemy, Vector3 pos, float width, float height)
     enemy.body.isMoving = false;
 }
 
-void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, Vector3 pursuePos, float dt)
+void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, Vector3 pursuePos, float dt, const EnemySounds& sounds)
 {
     for(int i = (int)enemies.size() - 1; i >= 0; --i)
     {
@@ -29,16 +31,20 @@ void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, V
         {
             enemies[i] = enemies.back();
             enemies.pop_back();
+
+            float pitch = getSoftPitch();
+            SetSoundPitch(sounds.deaths[0], pitch);
+            PlaySound(sounds.deaths[0]);
             continue;
         }
 
         Vector3 wishDir = Vector3Subtract(pursuePos, enemy.body.pos);
-        wishDir.y = 0.0f;
+        if(enemy.type == Ground) wishDir.y = 0.0f;
 
         if(Vector3Length(wishDir) > 1.5f) wishDir = Vector3Normalize(wishDir);
         else wishDir = (Vector3){ 0.0f, 0.0f, 0.0f };
 
-        applyFriction(enemy.body, dt, FRICTION_ENEMY);
+        applyFriction(enemy.body, dt, FRICTION_ENEMY, enemy.type == Air ? 1 : 0);
         accelerate(enemy.body, wishDir, enemy.speed, ACCEL_BASIC_ENEMY, dt);
 
     }
@@ -90,7 +96,8 @@ void updateEnemy(std::vector<Enemy>& enemies, const std::vector<Block>& world, V
 
     for (Enemy& enemy : enemies)
     {
-        moveAndCollide(enemy.body, world, dt);
+        if(enemy.type == Ground) moveAndCollide(enemy.body, world, dt, true);
+        else moveAndCollide(enemy.body, world, dt, false);
     }
 
 }
@@ -101,4 +108,12 @@ void drawEnemy(std::vector<Enemy>& enemies)
     {
         DrawCube(enemy.body.pos, enemy.body.width, enemy.body.height, enemy.body.width, DARKPURPLE);
     }
+}
+
+static float getSoftPitch()
+{
+    float pitch = (float)GetRandomValue(-20, 20);
+    pitch = 1.0f - pitch * 0.01f;
+
+    return pitch;
 }

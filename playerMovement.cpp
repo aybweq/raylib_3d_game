@@ -133,17 +133,17 @@ void updatePlayerMovement(Player& player, const std::vector<Block>& world, float
 
     if (player.body.isGrounded)
     {
-        applyFriction(player.body, dt, ( player.body.isMoving ? FRICTION_GND : FRICTION_STATIC ));
+        applyFriction(player.body, dt, ( player.body.isMoving ? FRICTION_GND : FRICTION_STATIC ), false);
         accelerate(player.body, wishDir, wishSpeed, ACCELERATION, dt);
     }
     else
     {
-        applyFriction(player.body, dt, FRICTION_AIR * (player.isCrouching ? 0.4f : 1.0f));
+        applyFriction(player.body, dt, FRICTION_AIR * (player.isCrouching ? 0.4f : 1.0f), false);
         accelerate(player.body, wishDir, 2.5f, ACCELERATION * 0.8f, dt);
     }
 
 
-    moveAndCollide(player.body, world, dt);
+    moveAndCollide(player.body, world, dt, true);
 }
 
 void moveNoClip(Player& player, float dt)

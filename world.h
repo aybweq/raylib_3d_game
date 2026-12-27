@@ -31,3 +31,4 @@ std::vector<Block> createWorld();
 void drawWorld(const std::vector<Block>& blocks);
 void previewCollide(PreviewBox& prevBox, Camera3D camera, Vector3 lookDir, std::vector<Block>& world, previewMode& mode);
 void previewBoxAndDraw(PreviewBox& prevBox, Camera3D camera);
+void saveWorldToFile(const std::vector<Block>& world);

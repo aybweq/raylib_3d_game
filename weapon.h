@@ -13,6 +13,7 @@ struct Weapon
     Model model;
     Sound sound;
     float length;
+    float recoil = 0.0f;
 };
 
 void loadWeapons(std::vector<Weapon>& weapons);

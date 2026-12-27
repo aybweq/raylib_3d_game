@@ -71,17 +71,48 @@ int main()
     camera.projection = CAMERA_PERSPECTIVE;
     float zoomFOV = 40.0f;
 
+    Vector3 sunPos = { 100.0f, 500.0f, -1000.0f };
+    Vector3 worldSunDir = Vector3Normalize(sunPos);
+
     // weapons
     std::vector<Weapon> weapons;
     loadWeapons(weapons);
     std::vector<Projectile> projs;
+    std::vector<DamageText> damageTexts;
+
+    Shader gunShader = LoadShader("./shaders/lighting.vs", "./shaders/lighting.fs");
+
+    int lightDirLoc = GetShaderLocation(gunShader, "lightDir");
+    int viewPosLoc  = GetShaderLocation(gunShader, "viewPos");
+
+    // viewCam (0,0,0) noktasında sabit olduğu için viewPos sıfır, ışık sağ-üst-önden geliyor
+    Vector3 gunLightDir = Vector3Normalize({ -0.8f, 0.7f, 0.5f });
+    Vector3 gunViewPos  = { 0.0f, 0.0f, 0.0f };
+
+    SetShaderValue(gunShader, lightDirLoc, &gunLightDir, SHADER_UNIFORM_VEC3);
+    SetShaderValue(gunShader, viewPosLoc,  &gunViewPos,  SHADER_UNIFORM_VEC3);
+
+    for (Weapon& w : weapons)
+    {
+        for (int i = 0; i < w.model.materialCount; i++)
+        {
+            w.model.materials[i].shader = gunShader;
+        }
+    }
 
     // enemy
     Enemy enemy = {0};
     initEnemy(enemy, (Vector3){ 10.0f, 0.0f, 5.0f }, 1.0f, 1.0f);
     std::vector<Block> world = createWorld();
     std::vector<Enemy> enemies = { enemy };
-    float enemySpawnRate = 1.0f;
+    float enemySpawnRateGround = 1.0f;
+    float enemySpawnRateAir = 3.0f;
+    EnemySounds enemySounds;
+
+    enemySounds.deaths = {
+        LoadSound("./sounds/ag_hornethit1.wav")
+    };
+    for (const Sound& s : enemySounds.deaths) SetSoundVolume(s, 0.4f);
 
     // editor mode
     bool levelEditorMode{false};
@@ -102,18 +133,31 @@ int main()
         }
         else
         {
-            enemySpawnRate -= dt;
-            if(enemySpawnRate <= 0.0f)
+            enemySpawnRateGround -= dt;
+            enemySpawnRateAir -= dt;
+            if(enemySpawnRateGround <= 0.0f)
             {
                 Enemy enemy = {0};
-                float rand = (float)GetRandomValue(-20, 20);
-                initEnemy(enemy, (Vector3){ 10.0f + rand, 0.0f, 5.0f + rand }, 1.0f, 1.0f);
+                float randX = (float)GetRandomValue(-20, 20);
+                float randZ = (float)GetRandomValue(-20, 20);
+                initEnemy(enemy, (Vector3){ 10.0f + randX, 0.0f, 5.0f + randZ }, 1.0f, 1.5f);
                 enemies.push_back(enemy);
-                enemySpawnRate = 4.0f;
+                enemySpawnRateGround = 2.0f;
+            }
+            if(enemySpawnRateAir <= 0.0f)
+            {
+                Enemy enemy = {0};
+                float randX = (float)GetRandomValue(-20, 20);
+                float randZ = (float)GetRandomValue(-20, 20);
+                initEnemy(enemy, (Vector3){ 10.0f + randX, 20.0f, 5.0f + randZ }, 1.0f, 1.5f);
+                enemy.type = Air;
+                enemy.speed = 4.0f;
+                enemies.push_back(enemy);
+                enemySpawnRateAir = 4.0f;
             }
             updatePlayerMovement(player, world, dt);
             handlePlayerSounds(player, playerSounds, dt);
-            updateEnemy(enemies, world, player.body.pos, dt);
+            updateEnemy(enemies, world, player.body.pos, dt, enemySounds);
         }
 
         // direction vector
@@ -123,6 +167,7 @@ int main()
             -cosf(player.yaw) * cosf(player.pitch)
         };
 
+        // camera tilt
         camera.position = { player.body.pos.x, player.body.pos.y + player.body.height, player.body.pos.z };
         camera.target = Vector3Add(camera.position, lookDir);
         camera.up = Vector3RotateByAxisAngle( { 0.0f, 1.0f, 0.0f }, lookDir, player.currentTilt);
@@ -132,7 +177,9 @@ int main()
         {
             // seperate block because requires look dir
             checkGunAction(weapons[0], projs, player, lookDir);
-            moveProjectile(projs, world, enemies, dt);
+            moveProjectile(projs, world, enemies, dt, damageTexts);
+            updateDamageTexts(damageTexts, dt);
+            weapons[0].recoil = Lerp(weapons[0].recoil, 0.0f, Clamp(12.0f * dt, 0.0f, 1.0f));
         }
         else
         {
@@ -149,7 +196,7 @@ int main()
 
                 DrawGrid(100, 1.0f);
                 drawWorld(world);
-                DrawSphere((Vector3){ 100.0f, 500.0f, -1000.0f }, 200.0f, ORANGE);
+                DrawSphereEx(sunPos, 200.0f, 10, 100, ORANGE); // sun
                 drawEnemy(enemies);
                 drawProjectiles(projs);
 
@@ -162,15 +209,39 @@ int main()
 
             glClear(GL_DEPTH_BUFFER_BIT_RAW);
 
+            /// gun shader
+            Matrix viewMat = GetCameraMatrix(camera);
+            viewMat.m12 = 0.0f;
+            viewMat.m13 = 0.0f;
+            viewMat.m14 = 0.0f;
+
+            Vector3 gunLightDir = Vector3Normalize(Vector3Transform(worldSunDir, viewMat));
+            Vector3 gunViewPos  = { 0.0f, 0.0f, 0.0f };
+
+            SetShaderValue(gunShader, lightDirLoc, &gunLightDir, SHADER_UNIFORM_VEC3);
+            SetShaderValue(gunShader, viewPosLoc,  &gunViewPos,  SHADER_UNIFORM_VEC3);
+            ///
+
             BeginMode3D(viewCam);
 
                 if(!levelEditorMode)
                 {
-                    Vector3 gunPos = { 0.35f, -0.30f, -0.80f }; // +X sağ, +Y yukarı, -Z ileri
-                    float scale    = 0.3f;
-                    float rotY     = 180.0f;
+                    float r = weapons[0].recoil;
 
-                    DrawModelEx(weapons[0].model, gunPos, { 0.0f, 1.0f, 0.0f }, rotY, { scale, scale, scale }, WHITE);
+                    // recoil
+                    Vector3 gunPos = {
+                        0.35f,
+                        -0.30f + r * 0.03f,
+                        -0.80f + r * 0.10f
+                    };
+                    float scale = 0.3f;
+
+                    // Önce Y'de 180 derece çevir, sonra X ekseninde namluyu yukarı kaldır (?)
+                    Matrix rotY = MatrixRotateY(180.0f * DEG2RAD);
+                    Matrix rotX = MatrixRotateX((r * 18.0f) * DEG2RAD);
+                    weapons[0].model.transform = MatrixMultiply(rotY, rotX);
+
+                    DrawModel(weapons[0].model, gunPos, scale, WHITE);
                 }
 
             EndMode3D();
@@ -211,6 +282,7 @@ int main()
                 }
             }
 
+            drawDamageTexts(damageTexts, camera, lookDir);
             DrawFPS(GetScreenWidth() - 100, 20);
 
         EndDrawing();
@@ -250,12 +322,16 @@ int main()
             zoomFOV = 40.0f;
         }
 
+        if(IsKeyDown(KEY_TAB) && IsKeyPressed(KEY_P)) saveWorldToFile(world);
+
     }
 
     for(const Sound& sound : playerSounds.jumps)     UnloadSound(sound);
     for(const Sound& sound : playerSounds.walks)     UnloadSound(sound);
     for(const Sound& sound : playerSounds.lands)     UnloadSound(sound);
+    for(const Sound& sound : enemySounds.deaths)     UnloadSound(sound);
     unloadWeapons(weapons);
+    UnloadShader(gunShader);
 
     CloseAudioDevice();
     CloseWindow();

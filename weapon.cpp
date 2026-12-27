@@ -5,7 +5,8 @@
 #include "projectile.h"
 #include "playerMovement.h"
 
-#define SPEED_BULLET 40.0f
+#define SPEED_BULLET 80.0f
+#define RADIUS_BULLET 0.01f
 
 static float getSoftPitch();
 
@@ -37,11 +38,15 @@ void checkGunAction(Weapon& weapon, std::vector<Projectile>& projs, Player& play
         SetSoundPitch(weapon.sound, pitch);
         PlaySound(weapon.sound);
 
+
         Projectile projectile;
         Vector3 spawnPos = (Vector3){ player.body.pos.x, player.body.pos.y + player.body.height, player.body.pos.z };
         Vector3 velocity = Vector3Scale(lookDir, SPEED_BULLET);
-        initProjectile(projectile, spawnPos, velocity, 0.01f);
+        initProjectile(projectile, spawnPos, velocity, RADIUS_BULLET);
         projs.push_back(projectile);
+
+        weapon.recoil = Clamp(weapon.recoil + 0.8f, 0.0f, 1.2f);
+        player.pitch = Lerp(player.pitch, player.pitch + 0.05f, 0.3f);
     }
 }
 

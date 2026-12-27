@@ -1,6 +1,12 @@
 #include "world.h"
 #include "raymath.h"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <vector>
+
 #include "playerMovement.h"
 
 static void handleModes(PreviewBox& prevBox, previewMode& mode);
@@ -20,18 +26,20 @@ Block makeBlock(Vector3 pos, Vector3 size, Color color)
 std::vector<Block> createWorld()
 {
     return {
-        makeBlock({ 0.0f, 0.5f, 0.0f }, { 1.0f, 1.0f, 1.0f }, RED),
-        makeBlock({ 3.0f, 1.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, GRAY),
-        makeBlock({ 5.0f, 1.0f, 4.0f }, { 2.0f, 1.5f, 2.0f }, LIME),
-        makeBlock({ 10.0f, 1.0f, 8.0f }, { 2.0f, 2.5f, 2.0f }, BEIGE),
-        makeBlock({ 14.0f, 2.0f, 9.0f }, { 2.0f, 1.5f, 2.0f }, LIME),
-        makeBlock({ 18.0f, 3.0f, 5.0f }, { 3.0f, 1.0f, 2.0f }, GOLD),
-        makeBlock({ 20.0f, 4.5f, 1.0f }, { 2.0f, 1.0f, 2.0f }, VIOLET),
-        makeBlock({ 15.0f, 5.5f, 0.0f }, { 1.0f, 0.5f, 1.0f }, BROWN),
-        makeBlock({ 0.0f, 1.5f, -4.0f }, { 4.0f, 0.5f, 2.0f }, BLUE),
-        makeBlock({ 10.0f, 0.5f, 0.0f }, { 3.0f, 10.0f, 4.0f }, RED),
-        makeBlock({ 37.0f, 1.0f, 100.0f }, { 2.0f, 20.0f, 2.0f }, GRAY),
-        makeBlock({ 60.0f, 5.0f, -40.0f }, { 10.0f, 20.0f, 5.0f }, BLUE),
+        makeBlock({ 0.0f, 0.5f, 0.0f }, { 1.0f, 1.0f, 1.0f }, { 230, 41, 55, 255 }),
+		makeBlock({ 3.0f, 1.0f, 0.0f }, { 2.0f, 2.0f, 2.0f }, { 130, 130, 130, 255 }),
+		makeBlock({ 5.0f, 1.0f, 4.0f }, { 2.0f, 1.5f, 2.0f }, { 0, 158, 47, 255 }),
+		makeBlock({ 10.0f, 1.0f, 8.0f }, { 2.0f, 2.5f, 2.0f }, { 211, 176, 131, 255 }),
+		makeBlock({ 14.0f, 2.0f, 9.0f }, { 2.0f, 1.5f, 2.0f }, { 0, 158, 47, 255 }),
+		makeBlock({ 18.0f, 3.0f, 5.0f }, { 3.0f, 1.0f, 2.0f }, { 255, 203, 0, 255 }),
+		makeBlock({ 20.0f, 4.5f, 1.0f }, { 2.0f, 1.0f, 2.0f }, { 135, 60, 190, 255 }),
+		makeBlock({ 15.0f, 5.5f, 0.0f }, { 1.0f, 0.5f, 1.0f }, { 127, 106, 79, 255 }),
+		makeBlock({ 0.0f, 1.5f, -4.0f }, { 4.0f, 0.5f, 2.0f }, { 0, 121, 241, 255 }),
+		makeBlock({ 10.0f, 0.5f, 0.0f }, { 3.0f, 10.0f, 4.0f }, { 230, 41, 55, 255 }),
+		makeBlock({ 37.0f, 1.0f, 100.0f }, { 2.0f, 20.0f, 2.0f }, { 130, 130, 130, 255 }),
+		makeBlock({ 60.0f, 5.0f, -40.0f }, { 10.0f, 20.0f, 5.0f }, { 0, 121, 241, 255 }),
+		makeBlock({ 16.9f, 5.7f, -2.9f }, { 2.0f, 1.0f, 2.0f }, { 255, 1, 196, 255 }),
+
     };
 }
 
@@ -42,6 +50,7 @@ void drawWorld(const std::vector<Block>& blocks)
         DrawCubeV(b.pos, b.size, b.color);
         DrawCubeWiresV(b.pos, b.size, BLACK);
     }
+
 }
 
 
@@ -108,6 +117,32 @@ void previewBoxAndDraw(PreviewBox& prevBox, Camera3D camera)
     // Yarı saydam önizleme kutusu + dış çerçevesi
     DrawCubeV(prevBox.previewPos, prevBox.size, Fade(prevBox.color, 0.35f)); // prevBox.color
     DrawCubeWiresV(prevBox.previewPos, prevBox.size, DARKGREEN);
+}
+
+void saveWorldToFile(const std::vector<Block>& world)
+{
+    namespace fs = std::filesystem;
+    fs::create_directories("savedWorlds");
+
+    std::time_t t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm tm{};
+    localtime_s(&tm, &t);
+
+    char ad[32];
+    std::strftime(ad, sizeof(ad), "save_%Y-%m-%d_%H-%M.txt", &tm);
+
+    std::ofstream out(fs::path("savedWorlds") / ad);
+    out << std::fixed << std::setprecision(1);
+
+    for (const Block& block : world)
+    {
+			out << "makeBlock({ " << block.pos.x << "f, " << block.pos.y << "f, " << block.pos.z << "f }, "
+            << "{ " << block.size.x << "f, " << block.size.y << "f, " << block.size.z << "f }, "
+            << "{ " << static_cast<int>(block.color.r) << ", "
+            << static_cast<int>(block.color.g) << ", "
+            << static_cast<int>(block.color.b) << ", "
+            << static_cast<int>(block.color.a) << " }),\n";
+    }
 }
 
 static void handleModes(PreviewBox& prevBox, previewMode& mode)
