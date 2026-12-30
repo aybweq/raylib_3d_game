@@ -19,7 +19,7 @@ constexpr unsigned int GL_DEPTH_BUFFER_BIT_RAW = 0x00000100;
 int main()
 {
     SetConfigFlags(FLAG_MSAA_4X_HINT);
-    InitWindow(800, 600, "3D Deneme");
+    InitWindow(800, 600, "RayFPS");
     SetTargetFPS(144);
     InitAudioDevice();
 
